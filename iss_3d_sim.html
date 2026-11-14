@@ -1,55 +1,47 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>ISS Internal 3D Microgravity Fire Simulation</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ISS cabin microgravity fire simulation</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
-    body { background: #05070a; color: #e2e8f0; overflow: hidden; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: #0B1020; color: #E8ECF4; overflow: hidden; }
     #canvas-container { width: 100vw; height: 100vh; display: block; }
-
-    /* Görev Kontrol Paneli Arayüzü */
     #hud {
-      position: absolute; top: 16px; left: 16px; width: 320px;
-      background: rgba(11, 14, 20, 0.88); backdrop-filter: blur(10px);
-      border: 1px solid #2d3748; border-radius: 12px; padding: 16px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 10;
+      position: absolute; top: 12px; left: 12px; width: 310px; max-height: calc(100vh - 24px); overflow-y: auto;
+      background: rgba(18, 26, 43, 0.92); border: 1px solid #24304A; border-radius: 8px; padding: 14px; z-index: 10;
     }
-    h2 { font-size: 15px; color: #f6ad55; margin-bottom: 4px; letter-spacing: 0.5px; }
-    p.sub { font-size: 11px; color: #94a3b8; margin-bottom: 12px; }
-
-    .upload-box {
-      background: #1a202c; border: 1px dashed #4fd1c5; border-radius: 8px;
-      padding: 10px; text-align: center; margin-bottom: 14px; cursor: pointer;
-    }
-    .upload-box:hover { background: #232b3a; }
-    .upload-box label { cursor: pointer; font-size: 12px; color: #4fd1c5; font-weight: 600; display: block; }
-    input[type="file"] { display: none; }
-
-    .control-group { margin-bottom: 12px; }
-    .control-group label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
-    input[type="range"] { width: 100%; accent-color: #f6ad55; cursor: pointer; }
-
-    .btn-row { display: flex; gap: 8px; margin-top: 10px; }
-    button {
-      flex: 1; padding: 8px; border: none; border-radius: 6px; font-size: 12px;
-      font-weight: 600; cursor: pointer; transition: 0.2s;
-    }
-    #btn-gravity { background: #3182ce; color: white; }
-    #btn-suppress { background: #e53e3e; color: white; }
-    #btn-reset { background: #2d3748; color: #e2e8f0; margin-top: 6px; width: 100%; }
-
+    h2 { font-size: 15px; font-weight: 600; color: #FFD166; margin-bottom: 2px; }
+    p.sub { font-size: 11px; color: #94A0B8; margin-bottom: 12px; line-height: 1.4; }
+    .upload-box { border: 1px dashed #4CC9F0; border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; }
+    .upload-box label { cursor: pointer; font-size: 12px; color: #4CC9F0; font-weight: 600; display: block; }
+    .upload-box label:focus-within { outline: 2px solid #FFD166; }
+    input[type="file"] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    #model-status { display: block; font-size: 11px; color: #94A0B8; margin-top: 4px; }
+    #model-status.ok { color: #3DBE8B; } #model-status.err { color: #FF8A6B; }
+    .control-group { margin-bottom: 11px; }
+    .control-group label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; }
+    input[type="range"] { width: 100%; accent-color: #FF6B3D; cursor: pointer; }
+    .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+    button { flex: 1; padding: 8px; border: none; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; color: #fff; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #FFD166; outline-offset: 2px; }
+    #btn-gravity { background: #2F6DB5; } #btn-suppress { background: #C2413F; }
+    #btn-reset { background: #2D3A55; width: 100%; margin-top: 8px; }
+    .hint { font-size: 11px; color: #94A0B8; margin-top: 10px; line-height: 1.4; }
     #telemetry {
-      position: absolute; bottom: 16px; left: 16px;
-      background: rgba(11, 14, 20, 0.85); border: 1px solid #2d3748;
-      border-radius: 8px; padding: 10px 14px; font-size: 12px;
+      position: absolute; bottom: 12px; left: 12px; right: 12px; max-width: 760px;
+      background: rgba(18, 26, 43, 0.92); border: 1px solid #24304A; border-radius: 6px; padding: 8px 12px; font-size: 12px; line-height: 1.5;
     }
-    .badge-0g { color: #4fd1c5; font-weight: bold; }
-    .badge-cool { color: #63b3ed; font-weight: bold; }
-    .badge-hot { color: #fc8181; font-weight: bold; }
+    .badge-0g { color: #3DBE8B; font-weight: 600; } .badge-cool { color: #4CC9F0; font-weight: 600; } .badge-hot { color: #FF8A6B; font-weight: 600; }
+    #fatal { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 40px; z-index: 20; background: #0B1020; }
+    @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
   </style>
 
-  <!-- Three.js ve Yükleyiciler (CDN) -->
+  <script>
+    // The dashboard replaces the marker below with JSON (initial O2, airflow, model URL). Standalone it stays {}.
+    window.SIM_PARAMS = /*__SIM_PARAMS__*/ {};
+  </script>
   <script type="importmap">
     {
       "imports": {
@@ -60,38 +52,36 @@
   </script>
 </head>
 <body>
+  <div id="fatal"><div><h2>The 3D view could not start</h2><p class="sub" id="fatal-msg"></p></div></div>
+
   <div id="hud">
-    <h2>🔥 ISS INTERNAL FIRE SIMULATOR</h2>
-    <p class="sub">NASA PSI Mikro Yerçekimi Kabin Yangını</p>
+    <h2>ISS cabin fire simulator</h2>
+    <p class="sub">Illustrative visualisation of the PSI findings. Flame size and colour follow the sliders; temperatures are indicative, not computed.</p>
 
     <div class="upload-box">
-      <label for="glb-input">📂 NASA ISS_Internal.glb Dosyasını Seç</label>
+      <label for="glb-input">Load a cabin model (.glb or .gltf)</label>
       <input type="file" id="glb-input" accept=".glb,.gltf" />
-      <span id="model-status" style="font-size:10px; color:#a0aec0;">Model bekleniyor (Blender ile .fbx -> .glb yapın)</span>
+      <span id="model-status" role="status" aria-live="polite">No model loaded. Showing the fire only.</span>
     </div>
 
     <div class="control-group">
-      <label><span>Oksijen Oranı (O₂)</span><span id="val-o2">%21.0</span></label>
-      <input type="range" id="slider-o2" min="15" max="36" step="0.5" value="21" />
+      <label for="slider-o2"><span>Oxygen</span><span id="val-o2">21.0%</span></label>
+      <input type="range" id="slider-o2" min="15" max="40" step="0.5" value="21" />
     </div>
-
     <div class="control-group">
-      <label><span>Havalandırma Akışı</span><span id="val-flow">6.0 cm/s</span></label>
+      <label for="slider-flow"><span>Ventilation airflow</span><span id="val-flow">6.0 cm/s</span></label>
       <input type="range" id="slider-flow" min="0" max="25" step="0.5" value="6" />
     </div>
 
     <div class="btn-row">
-      <button id="btn-gravity">Mod: 0g (Uzay)</button>
-      <button id="btn-suppress">🧯 CO₂ Söndür</button>
+      <button id="btn-gravity" type="button">Gravity: 0g</button>
+      <button id="btn-suppress" type="button">Discharge CO₂</button>
     </div>
-    <button id="btn-reset">🔄 Yangını Yeniden Başlat & Kamerayı Ortala</button>
+    <button id="btn-reset" type="button">Restart fire and reset view</button>
+    <p class="hint">Double-click any surface in the model to start the fire there. Drag to look around, scroll to move, right-drag to pan.</p>
   </div>
 
-  <div id="telemetry">
-    Durum: <span id="status-text" class="badge-hot">AKTİF KÜRESEL ALEV (1150 K)</span> |
-    Kontrol: <b>Sol Tık:</b> Bakış Açısı | <b>Scroll:</b> İleri/Geri Hareket | <b>Sağ Tık:</b> Kaydır
-  </div>
-
+  <div id="telemetry" role="status" aria-live="polite">Status: <span id="status-text" class="badge-hot">Active flame</span></div>
   <div id="canvas-container"></div>
 
   <script type="module">
@@ -100,243 +90,355 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-    // 1. Sahne, Kamera ve Yüksek Kaliteli Renderer
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x05070a);
-    scene.fog = new THREE.FogExp2(0x05070a, 0.035);
+    const $ = (id) => document.getElementById(id);
+    const params = window.SIM_PARAMS || {};
+    const MODEL_LENGTH_M = params.modelLengthM || 20; // the cabin's long axis is scaled to this many metres
 
-    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 200);
+    function fatal(msg) {
+      $('fatal').style.display = 'flex';
+      $('fatal-msg').textContent = msg;
+    }
+
+    // 1. Scene, camera and renderer ------------------------------------------------
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0B1020);
+    scene.fog = new THREE.FogExp2(0x0B1020, 0.02);
+
+    const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.05, 300);
     camera.position.set(0, 0.2, 2.2);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch (err) {
+      fatal('WebGL is not available in this browser or the GPU is blocked. Enable hardware acceleration and reload.');
+      throw err;
+    }
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
-    document.getElementById('canvas-container').appendChild(renderer.domElement);
+    $('canvas-container').appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.target.set(0, 0, 0);
+    controls.minDistance = 0.02;
 
-    // 2. ISS İç Aydınlatması + Dinamik Yangın Işığı
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.1);
-    scene.add(hemiLight);
-
+    // 2. Lighting ---------------------------------------------------------------------
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.1));
     const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
     dirLight.position.set(2, 4, 3);
     scene.add(dirLight);
-
-    // Yangının ISS duvarlarına vuracak titreşimli turuncu/mavi ışığı
-    const fireLight = new THREE.PointLight(0xff6b00, 4.0, 12, 1.5);
-    fireLight.position.set(0, 0, 0);
+    const fireLight = new THREE.PointLight(0xff6b00, 4.0, 14, 1.5);
     scene.add(fireLight);
 
-    // 3. NASA ISS .glb Model Yükleyici
-    let issModel = null;
-    const loader = new GLTFLoader();
-    const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
-    loader.setDRACOLoader(dracoLoader);
-
-    document.getElementById('glb-input').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      document.getElementById('model-status').textContent = "Yükleniyor, lütfen bekleyin...";
-
-      const url = URL.createObjectURL(file);
-      loader.load(url, (gltf) => {
-        if (issModel) scene.remove(issModel);
-        issModel = gltf.scene;
-
-        // Modeli otomatik olarak merkeze hizala ve ölçeklendir
-        const box = new THREE.Box3().setFromObject(issModel);
-        const center = box.getCenter(new THREE.Vector3());
-        const size = box.getSize(new THREE.Vector3());
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const scale = 12.0 / maxDim; // ISS koridorunu ~12 metre ölçeğine getir
-
-        issModel.scale.setScalar(scale);
-        issModel.position.sub(center.multiplyScalar(scale));
-
-        // ISS içindeki metalik dokuların ışığı doğru yansıtmasını sağla
-        issModel.traverse((child) => {
-          if (child.isMesh && child.material) {
-            child.material.side = THREE.DoubleSide;
-            if (child.material.metalness > 0.8) child.material.metalness = 0.6;
-          }
-        });
-
-        scene.add(issModel);
-        camera.position.set(0, 0.1, 1.8);
-        controls.target.set(0, 0, -0.5);
-        document.getElementById('model-status').textContent = `✅ Yüklendi: ${file.name}`;
-      });
-    });
-
-    // 4. Yüksek Detaylı Partikül Sistemleri (Alev Plazması + Duman + CO2)
+    // 3. Fire particle systems --------------------------------------------------------
     function createGlowTexture() {
       const c = document.createElement('canvas');
-      c.width = 64; c.height = 64;
+      c.width = c.height = 64;
       const ctx = c.getContext('2d');
-      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-      grad.addColorStop(0, 'rgba(255,255,255,1)');
-      grad.addColorStop(0.3, 'rgba(255,200,100,0.8)');
-      grad.addColorStop(0.7, 'rgba(255,80,0,0.25)');
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
+      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.3, 'rgba(255,200,100,0.8)');
+      g.addColorStop(0.7, 'rgba(255,80,0,0.25)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, 64, 64);
       return new THREE.CanvasTexture(c);
     }
-
     const glowTex = createGlowTexture();
+
     const FLAME_COUNT = 220;
     const flameGeo = new THREE.BufferGeometry();
     const flamePos = new Float32Array(FLAME_COUNT * 3);
     const flameVel = [];
-
     for (let i = 0; i < FLAME_COUNT; i++) {
-      flamePos[i * 3] = (Math.random() - 0.5) * 0.2;
-      flamePos[i * 3 + 1] = (Math.random() - 0.5) * 0.2;
-      flamePos[i * 3 + 2] = (Math.random() - 0.5) * 0.2;
-      flameVel.push(new THREE.Vector3(
-        (Math.random() - 0.5) * 0.015,
-        (Math.random() - 0.5) * 0.015,
-        (Math.random() - 0.5) * 0.015
-      ));
+      for (let a = 0; a < 3; a++) flamePos[i * 3 + a] = (Math.random() - 0.5) * 0.2;
+      flameVel.push(new THREE.Vector3(...[0, 0, 0].map(() => (Math.random() - 0.5) * 0.015)));
     }
     flameGeo.setAttribute('position', new THREE.BufferAttribute(flamePos, 3));
-
     const flameMat = new THREE.PointsMaterial({
-      size: 0.28, map: glowTex, transparent: true,
-      blending: THREE.AdditiveBlending, depthWrite: false, color: 0xff7722
+      size: 0.28, map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xff7722,
     });
     const flamePoints = new THREE.Points(flameGeo, flameMat);
-    flamePoints.position.set(0.35, -0.1, 0.2); // Sağ aviyonik raf üzerinde tutuşma noktası
-    fireLight.position.copy(flamePoints.position);
     scene.add(flamePoints);
 
-    // Duman Partikülleri
     const SMOKE_COUNT = 180;
     const smokeGeo = new THREE.BufferGeometry();
     const smokePos = new Float32Array(SMOKE_COUNT * 3);
-    for (let i = 0; i < SMOKE_COUNT * 3; i++) smokePos[i] = (Math.random() - 0.5) * 0.3;
+    for (let i = 0; i < smokePos.length; i++) smokePos[i] = (Math.random() - 0.5) * 0.3;
     smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
     const smokeMat = new THREE.PointsMaterial({
-      size: 0.45, map: glowTex, transparent: true, opacity: 0.22,
-      depthWrite: false, color: 0x64748b
+      size: 0.45, map: glowTex, transparent: true, opacity: 0.22, depthWrite: false, color: 0x64748b,
     });
     const smokePoints = new THREE.Points(smokeGeo, smokeMat);
-    smokePoints.position.copy(flamePoints.position);
     scene.add(smokePoints);
 
-    // 5. Etkileşim Değişkenleri ve Kontroller
+    // Ignition point and view home position (re-computed when a model loads)
+    const home = { camera: new THREE.Vector3(0, 0.2, 2.2), target: new THREE.Vector3(0, 0, 0), fire: new THREE.Vector3(0.35, -0.1, 0.2) };
+    const flowDir = new THREE.Vector3(0, 0, -1); // direction the ventilation carries gas and smoke
+
+    function igniteAt(point) {
+      flamePoints.position.copy(point);
+      smokePoints.position.copy(point);
+      fireLight.position.copy(point);
+      suppressed = false;
+      flameScale = 0.15;
+    }
+
+    function resetView() {
+      camera.position.copy(home.camera);
+      controls.target.copy(home.target);
+      controls.update();
+    }
+
+    // 4. Model loading ----------------------------------------------------------------
+    let issModel = null;
+    const modelMeshes = [];
+    const loader = new GLTFLoader();
+    const draco = new DRACOLoader();
+    draco.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
+    loader.setDRACOLoader(draco);
+
+    function setStatus(text, cls = '') {
+      const el = $('model-status');
+      el.textContent = text;
+      el.className = cls;
+    }
+
+    function disposeModel(root) {
+      root.traverse((child) => {
+        if (!child.isMesh) return;
+        child.geometry?.dispose();
+        for (const mat of [].concat(child.material)) {
+          if (!mat) continue;
+          for (const value of Object.values(mat)) if (value && value.isTexture) value.dispose();
+          mat.dispose();
+        }
+      });
+    }
+
+    // Robust framing: a single misplaced object (in the supplied ISS_Internal.glb, the Cupola glass sits
+    // roughly 900,000 units from everything else) must not decide the scale or the centre.
+    function percentile(sorted, q) {
+      return sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(q * (sorted.length - 1))))];
+    }
+
+    function findMisplaced(root) {
+      const samples = [[], [], []];
+      const v = new THREE.Vector3();
+      root.updateMatrixWorld(true);
+      root.traverse((child) => {
+        if (!child.isMesh) return;
+        const pos = child.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(pos.count / 2000));
+        for (let i = 0; i < pos.count; i += step) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld);
+          samples[0].push(v.x); samples[1].push(v.y); samples[2].push(v.z);
+        }
+      });
+      const mid = [], half = [];
+      samples.forEach((arr, a) => {
+        arr.sort((x, y) => x - y);
+        const lo = percentile(arr, 0.05), hi = percentile(arr, 0.95);
+        mid[a] = (lo + hi) / 2;
+        half[a] = Math.max((hi - lo) / 2, 1e-6);
+      });
+      const misplaced = [];
+      const box = new THREE.Box3(), c = new THREE.Vector3();
+      root.traverse((child) => {
+        if (!child.isMesh) return;
+        box.setFromObject(child).getCenter(c);
+        if ([c.x, c.y, c.z].some((val, a) => Math.abs(val - mid[a]) > 3 * half[a])) misplaced.push(child);
+      });
+      return misplaced;
+    }
+
+    function installModel(root) {
+      if (issModel) { scene.remove(issModel); disposeModel(issModel); }
+      issModel = root;
+      modelMeshes.length = 0;
+
+      const misplaced = findMisplaced(root);
+      misplaced.forEach((m) => { m.visible = false; });
+
+      // Bounds of everything that remains: scale the long axis to MODEL_LENGTH_M and centre on the origin.
+      const box = new THREE.Box3();
+      root.traverse((child) => { if (child.isMesh && child.visible) box.union(new THREE.Box3().setFromObject(child)); });
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const dims = [size.x, size.y, size.z];
+      const longAxis = dims.indexOf(Math.max(...dims));
+      const scale = MODEL_LENGTH_M / dims[longAxis];
+      root.scale.setScalar(scale);
+      root.position.copy(center.multiplyScalar(-scale));
+
+      root.traverse((child) => {
+        if (!child.isMesh || !child.visible) return;
+        modelMeshes.push(child);
+        for (const mat of [].concat(child.material)) { // material can be an array
+          if (!mat) continue;
+          mat.side = THREE.DoubleSide;
+          if (mat.metalness > 0.8) mat.metalness = 0.6;
+        }
+      });
+      scene.add(root);
+
+      // Look along the long axis from the middle of the model; ventilation runs along it too.
+      const axisVec = new THREE.Vector3(...[0, 1, 2].map((i) => (i === longAxis ? 1 : 0)));
+      flowDir.copy(axisVec).negate();
+      home.camera.set(0, 0, 0).addScaledVector(axisVec, -0.4);
+      home.target.set(0, 0, 0).addScaledVector(axisVec, 1.5);
+      home.fire.set(0, 0, 0).addScaledVector(axisVec, 1.8);
+      igniteAt(home.fire);
+      resetView();
+      return misplaced.map((m) => m.name || m.parent?.name || 'unnamed object');
+    }
+
+    function loadModel(url, label, revoke = false) {
+      setStatus(`Loading ${label}...`);
+      loader.load(
+        url,
+        (gltf) => {
+          if (revoke) URL.revokeObjectURL(url);
+          try {
+            const ignored = installModel(gltf.scene);
+            setStatus(`Loaded ${label}. Double-click a surface to ignite.` +
+              (ignored.length ? ` Hid ${ignored.length} misplaced object(s): ${ignored.slice(0, 3).join(', ')}.` : ''), 'ok');
+          } catch (err) {
+            setStatus(`Model loaded but could not be placed: ${err.message}`, 'err');
+          }
+        },
+        (ev) => { if (ev.lengthComputable) setStatus(`Loading ${label}... ${Math.round((ev.loaded / ev.total) * 100)}%`); },
+        (err) => {
+          if (revoke) URL.revokeObjectURL(url);
+          setStatus(`Could not load ${label}: ${err?.message || 'not a valid .glb/.gltf file'}. Pick a file instead.`, 'err');
+        }
+      );
+    }
+
+    $('glb-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) loadModel(URL.createObjectURL(file), file.name, true);
+    });
+    if (params.modelUrl) loadModel(params.modelUrl, 'ISS_Internal.glb');
+
+    // Double-click to start a fire on a model surface
+    const raycaster = new THREE.Raycaster();
+    renderer.domElement.addEventListener('dblclick', (ev) => {
+      if (!issModel) { setStatus('Load a model first, then double-click a surface.', 'err'); return; }
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      const hit = raycaster.intersectObjects(modelMeshes, false)[0];
+      if (!hit) return;
+      const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+      if (normal.dot(raycaster.ray.direction) > 0) normal.negate(); // face the camera
+      igniteAt(hit.point.clone().addScaledVector(normal, 0.12));
+    });
+
+    // 5. Controls ---------------------------------------------------------------------
     let isZeroG = true;
-    let o2Level = 21.0;
-    let airflow = 6.0;
+    let o2Level = Number.isFinite(params.o2) ? params.o2 : 21.0;
+    let airflow = Number.isFinite(params.flow) ? params.flow : 6.0;
     let flameScale = 1.0;
     let suppressed = false;
 
-    const sliderO2 = document.getElementById('slider-o2');
-    const sliderFlow = document.getElementById('slider-flow');
-    const statusText = document.getElementById('status-text');
+    const sliderO2 = $('slider-o2');
+    const sliderFlow = $('slider-flow');
+    sliderO2.value = o2Level;
+    sliderFlow.value = airflow;
+    const syncLabels = () => {
+      $('val-o2').textContent = `${o2Level.toFixed(1)}%`;
+      $('val-flow').textContent = `${airflow.toFixed(1)} cm/s`;
+    };
+    syncLabels();
+    sliderO2.addEventListener('input', (e) => { o2Level = parseFloat(e.target.value); syncLabels(); });
+    sliderFlow.addEventListener('input', (e) => { airflow = parseFloat(e.target.value); syncLabels(); });
 
-    sliderO2.addEventListener('input', (e) => {
-      o2Level = parseFloat(e.target.value);
-      document.getElementById('val-o2').textContent = `%${o2Level.toFixed(1)}`;
-    });
-
-    sliderFlow.addEventListener('input', (e) => {
-      airflow = parseFloat(e.target.value);
-      document.getElementById('val-flow').textContent = `${airflow.toFixed(1)} cm/s`;
-    });
-
-    document.getElementById('btn-gravity').addEventListener('click', (e) => {
+    $('btn-gravity').addEventListener('click', (e) => {
       isZeroG = !isZeroG;
-      e.target.textContent = isZeroG ? "Mod: 0g (Uzay)" : "Mod: 1g (Dünya)";
+      e.target.textContent = isZeroG ? 'Gravity: 0g' : 'Gravity: 1g';
     });
-
-    document.getElementById('btn-suppress').addEventListener('click', () => {
-      suppressed = true;
-    });
-
-    document.getElementById('btn-reset').addEventListener('click', () => {
+    $('btn-suppress').addEventListener('click', () => { suppressed = true; });
+    $('btn-reset').addEventListener('click', () => {
       suppressed = false;
       flameScale = 1.0;
-      camera.position.set(0, 0.1, 1.8);
-      controls.target.set(0, 0, -0.5);
+      igniteAt(home.fire);
+      flameScale = 1.0;
+      resetView();
     });
 
-    // 6. 60 FPS Fizik ve Animasyon Döngüsü
+    // 6. Animation loop ---------------------------------------------------------------
     const clock = new THREE.Clock();
+    const statusText = $('status-text');
     function animate() {
       requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const k = dt * 60; // frame-rate independent step (1.0 at 60 fps)
+      const t = clock.elapsedTime;
 
-      // Hedef alev ölçeği (Oksijen arttıkça büyür, CO2 basılınca küçülür)
       const targetScale = suppressed ? 0.0 : (o2Level / 21.0) * (1 + airflow * 0.02);
-      flameScale += (targetScale - flameScale) * 0.04;
+      flameScale += (targetScale - flameScale) * Math.min(0.04 * k, 1);
 
-      // Cool Flame (Soğuk Alev) Kontrolü: Düşük akış + düşük oksijen -> Mavi görünmez faz
+      // Cool flame: low airflow and lean oxygen in 0g give a dim blue flame near 685 K.
       const isCoolFlame = !suppressed && isZeroG && airflow < 2.5 && o2Level <= 20.0;
 
       if (suppressed && flameScale < 0.05) {
         flameMat.opacity = 0;
         fireLight.intensity = 0;
-        statusText.textContent = "SÖNDÜRÜLDÜ (CO₂ BASTIRMA AKTİF)";
-        statusText.className = "badge-0g";
+        statusText.textContent = 'Extinguished: CO₂ suppression discharged';
+        statusText.className = 'badge-0g';
       } else if (isCoolFlame) {
         flameMat.opacity = 0.45;
-        flameMat.color.setHex(0x38bdf8); // Mavi Cool Flame
-        fireLight.color.setHex(0x38bdf8);
+        flameMat.color.setHex(0x4CC9F0);
+        fireLight.color.setHex(0x4CC9F0);
         fireLight.intensity = 1.2 + Math.sin(t * 10) * 0.2;
-        statusText.textContent = "⚠️ GİZLİ SOĞUK ALEV (COOL FLAME - 685 K)";
-        statusText.className = "badge-cool";
+        statusText.textContent = 'Hidden cool flame (about 685 K, indicative). Hard to see, still producing CO and formaldehyde.';
+        statusText.className = 'badge-cool';
       } else {
         flameMat.opacity = 0.9;
         flameMat.color.setHex(o2Level > 28 ? 0xffaa00 : 0xff5500);
         fireLight.color.setHex(0xff6b00);
-        fireLight.intensity = (3.5 + Math.sin(t * 18) * 0.8) * flameScale;
-        statusText.textContent = `AKTİF ${isZeroG ? 'KÜRESEL (0g)' : 'YUKARI UZAYAN (1g)'} ALEV (${Math.round(900 + o2Level * 15)} K)`;
-        statusText.className = "badge-hot";
+        fireLight.intensity = (3.5 + Math.sin(t * 18) * 0.8) * Math.max(flameScale, 0.05);
+        statusText.textContent = `Active ${isZeroG ? 'spherical (0g)' : 'buoyant, upward (1g)'} flame, about ${Math.round(900 + o2Level * 15)} K (indicative)`;
+        statusText.className = 'badge-hot';
       }
 
-      // Alev Partikül Fiziği
       const fArr = flameGeo.attributes.position.array;
       for (let i = 0; i < FLAME_COUNT; i++) {
         const idx = i * 3;
+        const v = flameVel[i];
         if (isZeroG) {
-          // 0g: Küresel difüzyon + havalandırma yönünde (-Z koridor boyunca) sürüklenme
-          fArr[idx] += flameVel[i].x * flameScale;
-          fArr[idx + 1] += flameVel[i].y * flameScale;
-          fArr[idx + 2] += (flameVel[i].z - airflow * 0.0012) * flameScale;
+          // 0g: spherical diffusion, plus a drift along the ventilation direction
+          const drift = airflow * 0.0012;
+          fArr[idx] += (v.x + flowDir.x * drift) * flameScale * k;
+          fArr[idx + 1] += (v.y + flowDir.y * drift) * flameScale * k;
+          fArr[idx + 2] += (v.z + flowDir.z * drift) * flameScale * k;
         } else {
-          // 1g: Kaldırma kuvveti (buoyancy) ile yukarı (+Y) uzama
-          fArr[idx] += flameVel[i].x * 0.5;
-          fArr[idx + 1] += Math.abs(flameVel[i].y) * 2.2 * flameScale;
-          fArr[idx + 2] += flameVel[i].z * 0.5;
+          // 1g: buoyancy stretches the flame upward (+Y)
+          fArr[idx] += v.x * 0.5 * k;
+          fArr[idx + 1] += Math.abs(v.y) * 2.2 * flameScale * k;
+          fArr[idx + 2] += v.z * 0.5 * k;
         }
-
-        const dist = Math.hypot(fArr[idx], fArr[idx + 1], fArr[idx + 2]);
-        if (dist > 0.38 * Math.max(flameScale, 0.2)) {
-          fArr[idx] = (Math.random() - 0.5) * 0.06;
-          fArr[idx + 1] = (Math.random() - 0.5) * 0.06;
-          fArr[idx + 2] = (Math.random() - 0.5) * 0.06;
+        if (Math.hypot(fArr[idx], fArr[idx + 1], fArr[idx + 2]) > 0.38 * Math.max(flameScale, 0.2)) {
+          for (let a = 0; a < 3; a++) fArr[idx + a] = (Math.random() - 0.5) * 0.06;
         }
       }
       flameGeo.attributes.position.needsUpdate = true;
 
-      // Duman Partiküllerinin Havalandırma Kanalına Sürüklenmesi
       const sArr = smokeGeo.attributes.position.array;
+      const smokeDrift = Math.max(airflow * 0.002, 0.003);
       for (let i = 0; i < SMOKE_COUNT; i++) {
         const idx = i * 3;
-        sArr[idx] += (Math.random() - 0.5) * 0.008;
-        sArr[idx + 1] += isZeroG ? (Math.random() - 0.5) * 0.008 : 0.015;
-        sArr[idx + 2] -= Math.max(airflow * 0.002, 0.003); // Koridor boyunca havalandırmaya gider
-        if (Math.abs(sArr[idx + 2]) > 3.5 || sArr[idx + 1] > 1.5) {
-          sArr[idx] = (Math.random() - 0.5) * 0.15;
-          sArr[idx + 1] = (Math.random() - 0.5) * 0.15;
-          sArr[idx + 2] = 0;
+        sArr[idx] += (Math.random() - 0.5) * 0.008 * k;
+        sArr[idx + 1] += (isZeroG ? (Math.random() - 0.5) * 0.008 : 0.015) * k;
+        sArr[idx + 2] += (Math.random() - 0.5) * 0.008 * k;
+        sArr[idx] += flowDir.x * smokeDrift * k;
+        sArr[idx + 1] += flowDir.y * smokeDrift * k;
+        sArr[idx + 2] += flowDir.z * smokeDrift * k;
+        if (Math.hypot(sArr[idx], sArr[idx + 1], sArr[idx + 2]) > 3.5 || sArr[idx + 1] > 1.5) {
+          for (let a = 0; a < 3; a++) sArr[idx + a] = (Math.random() - 0.5) * 0.15;
         }
       }
       smokeGeo.attributes.position.needsUpdate = true;
@@ -345,12 +447,15 @@
       renderer.render(scene, camera);
     }
 
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
       camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setSize(innerWidth, innerHeight);
     });
 
+    igniteAt(home.fire);
+    flameScale = 1.0;
+    resetView();
     animate();
   </script>
 </body>

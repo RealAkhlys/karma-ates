@@ -1,150 +1,180 @@
-import pandas as pd
+"""SI-powered insights engine: sustain/extinguish model, scaling numbers,
+cool-flame detection and an evidence-retrieval assistant.
+
+Every output is derived from the experiment table it is given. When the table is
+too small for an honest answer the engine says so instead of guessing.
+"""
+from __future__ import annotations
+
+import os
+
 import numpy as np
+import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.impute import SimpleImputer
 from sklearn.metrics.pairwise import cosine_similarity
+from sklearn.model_selection import LeaveOneOut, cross_val_score
+from sklearn.pipeline import Pipeline
 
-class SIPoweredInsightsEngine:
-    def __init__(self, dataset_path="master_combustion_dataset.csv"):
-        try:
-            self.df = pd.read_csv(dataset_path)
-        except FileNotFoundError:
-            # Dosya yoksa sistemin hemen test edilebilmesi için zenginleştirilmiş örnek veri
-            self.df = pd.DataFrame([
-                {"Deney_Kaynagi": "BASS-II (PSI-26)", "Numune_ID": "PMMA-01", "Yakit_Turu": "PMMA Akrilik Blok", "Yakit_Fazi": "Katı", "Oksijen_Yuzdesi": 21.0, "Basinc_kPa": 101.3, "Hava_Akis_Hizi_cms": 5.0, "Alev_Yayilim_Hizi_mms": 4.2, "Sonme_Durumu": "Yanmaya Devam Etti", "Maks_Sicaklik_K": 1150, "Damlacik_Capi_Degisimi": 0.0, "Notlar": "Düşük hava akışında közlenme ve yoğun CO salınımı gözlendi. Fan kapatılınca hemen sönmedi."},
-                {"Deney_Kaynagi": "BASS-II (PSI-26)", "Numune_ID": "COT-03", "Yakit_Turu": "İnce Pamuklu Kumaş", "Yakit_Fazi": "Katı", "Oksijen_Yuzdesi": 21.0, "Basinc_kPa": 101.3, "Hava_Akis_Hizi_cms": 1.5, "Alev_Yayilim_Hizi_mms": 0.0, "Sonme_Durumu": "Söndü", "Maks_Sicaklik_K": 620, "Damlacik_Capi_Degisimi": 0.0, "Notlar": "Hava akışı 2 cm/s altına düşürüldüğünde oksijen yetersizliğinden 12 saniyede söndü."},
-                {"Deney_Kaynagi": "FLEX-2 (PSI-117)", "Numune_ID": "HEP-04", "Yakit_Turu": "n-Heptan Yakıt Damlacığı", "Yakit_Fazi": "Sıvı", "Oksijen_Yuzdesi": 19.0, "Basinc_kPa": 101.3, "Hava_Akis_Hizi_cms": 0.0, "Alev_Yayilim_Hizi_mms": 0.0, "Sonme_Durumu": "Söndü", "Maks_Sicaklik_K": 680, "Damlacik_Capi_Degisimi": -0.45, "Notlar": "Görünür sıcak alev söndü ancak düşük sıcaklıkta buharlaşma devam etti (Cool Flame fazı)."},
-                {"Deney_Kaynagi": "SOFIE-GEL", "Numune_ID": "NOM-09", "Yakit_Turu": "Nomex Kablo Yalıtımı", "Yakit_Fazi": "Katı", "Oksijen_Yuzdesi": 34.0, "Basinc_kPa": 56.5, "Hava_Akis_Hizi_cms": 8.0, "Alev_Yayilim_Hizi_mms": 15.8, "Sonme_Durumu": "Yanmaya Devam Etti", "Maks_Sicaklik_K": 1480, "Damlacik_Capi_Degisimi": 0.0, "Notlar": "Artemis yüksek oksijen atmosferinde hızlı alev ilerlemesi ve erime tespit edildi."},
-                {"Deney_Kaynagi": "SAFFIRE-I (PSI-98)", "Numune_ID": "SIBAL-01", "Yakit_Turu": "Pamuk-Fiberglas Kompozit", "Yakit_Fazi": "Katı", "Oksijen_Yuzdesi": 21.0, "Basinc_kPa": 101.3, "Hava_Akis_Hizi_cms": 20.0, "Alev_Yayilim_Hizi_mms": 12.5, "Sonme_Durumu": "Yanmaya Devam Etti", "Maks_Sicaklik_K": 1320, "Damlacik_Capi_Degisimi": 0.0, "Notlar": "Büyük ölçekli kabin hava akışında alev kararlı şekilde tüm numuneyi tüketti."}
-            ])
-        
-        self.ml_model = None
-        self._train_extinction_model()
-        self._build_rag_index()
+from flame_core import (
+    CONCURRENT, EXTINGUISHED, SUSTAINED, UNKNOWN, cool_flame_mask,
+    harmonize_frame, sample_dataset,
+)
 
-    # ---------------------------------------------------------
-    # YÖNTEM 1: Physics-Informed ML (Sönme Sınırı Tahmini)
-    # ---------------------------------------------------------
-    def _train_extinction_model(self):
-        """Oksijen, Basınç ve Hava Akışına göre yangının sönme olasılığını öğrenir."""
-        train_df = self.df.dropna(subset=["Oksijen_Yuzdesi", "Basinc_kPa", "Hava_Akis_Hizi_cms"]).copy()
-        train_df["Target"] = (train_df["Sonme_Durumu"] == "Yanmaya Devam Etti").astype(int)
-        
-        if len(train_df) >= 3 and train_df["Target"].nunique() > 1:
-            X = train_df[["Oksijen_Yuzdesi", "Basinc_kPa", "Hava_Akis_Hizi_cms"]]
-            y = train_df["Target"]
-            self.ml_model = RandomForestClassifier(n_estimators=100, random_state=42)
-            self.ml_model.fit(X, y)
+FEATURES = ["O2_pct", "Pressure_kPa", "Airflow_cms", "Thickness_mm", "Concurrent_Flow"]
+MIN_TRAIN_ROWS = 6          # below this no model is fitted
+LOW_CONFIDENCE_ROWS = 30    # below this results are flagged as low confidence
+MIN_EVIDENCE_SCORE = 0.08   # TF-IDF cosine similarity below which we report "no close match"
 
-    def predict_new_mission_risk(self, mission_name, o2_pct, pressure_kpa, airflow_cms):
-        """NASA'nın henüz test etmediği yeni bir gezegen/kabin atmosferi için tahmin üretir."""
-        if self.ml_model is None:
-            return "Model eğitimi için yeterli çeşitlilikte veri yok."
-        
-        sample = pd.DataFrame([[o2_pct, pressure_kpa, airflow_cms]], 
-                              columns=["Oksijen_Yuzdesi", "Basinc_kPa", "Hava_Akis_Hizi_cms"])
-        prob_burn = self.ml_model.predict_proba(sample)[0][1] * 100
-        
-        status = "KRİTİK TEHLİKE (Yangın Sürer)" if prob_burn > 50 else "GÜVENLİ EŞİK (Kendiliğinden Söner)"
-        return {
-            "Gorev": mission_name,
-            "Kosullar": f"{pressure_kpa} kPa, %{o2_pct} O2, {airflow_cms} cm/s akış",
-            "Yanma_Surdurme_Olasiligi": f"%{prob_burn:.1f}",
-            "Karar": status
-        }
 
-    # ---------------------------------------------------------
-    # YÖNTEM 2: Boyutsuz Fizik Sayıları ile Ölçeklendirme (Re & Da)
-    # ---------------------------------------------------------
-    def compute_dimensionless_scaling(self, airflow_cms, characteristic_length_m=0.1, temp_k=1000):
+def _feature_frame(df: pd.DataFrame) -> pd.DataFrame:
+    X = df[["O2_pct", "Pressure_kPa", "Airflow_cms", "Thickness_mm"]].copy()
+    X["Concurrent_Flow"] = (df["Flow_Direction"] == CONCURRENT).astype(float)
+    return X[FEATURES]
+
+
+class InsightsEngine:
+    def __init__(self, df: pd.DataFrame):
+        self.df = df.reset_index(drop=True)
+        self.model = None
+        self.n_train = 0
+        self.cv_accuracy = None
+        self._train()
+        self._build_index()
+
+    # ------------------------------------------------------------------ #
+    # 1. Sustain / extinguish model
+    # ------------------------------------------------------------------ #
+    def _train(self):
+        known = self.df[self.df["Outcome"].isin([SUSTAINED, EXTINGUISHED])]
+        self.n_train = len(known)
+        y = (known["Outcome"] == SUSTAINED).astype(int)
+        if self.n_train < MIN_TRAIN_ROWS or y.nunique() < 2:
+            return  # one class or too few rows: any "probability" would be fiction
+        X = _feature_frame(known)
+        self.model = Pipeline([
+            ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
+            ("forest", RandomForestClassifier(n_estimators=200, random_state=42)),
+        ]).fit(X, y)
+        if self.n_train <= 60:
+            try:
+                scores = cross_val_score(
+                    Pipeline([
+                        ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
+                        ("forest", RandomForestClassifier(n_estimators=50, random_state=42)),
+                    ]), X, y, cv=LeaveOneOut())
+                self.cv_accuracy = float(scores.mean() * 100)
+            except ValueError:
+                self.cv_accuracy = None
+
+    def predict(self, o2_pct, pressure_kpa, airflow_cms, thickness_mm=2.0, concurrent=True) -> dict:
+        """Estimate whether a fire sustains in the given cabin conditions."""
+        info = {"n_train": self.n_train, "cv_accuracy": self.cv_accuracy,
+                "low_confidence": self.n_train < LOW_CONFIDENCE_ROWS}
+        if self.model is None:
+            return {**info, "prob_sustained": None,
+                    "message": f"Not enough labelled experiments to estimate ({self.n_train} usable, "
+                               f"{MIN_TRAIN_ROWS} needed with both outcomes present)."}
+        row = pd.DataFrame([[o2_pct, pressure_kpa, airflow_cms, thickness_mm, float(bool(concurrent))]],
+                           columns=FEATURES)
+        prob = float(self.model.predict_proba(row)[0][list(self.model.classes_).index(1)] * 100)
+        return {**info, "prob_sustained": prob,
+                "verdict": "Fire sustains itself" if prob > 50 else "Fire self-extinguishes"}
+
+    # ------------------------------------------------------------------ #
+    # 2. Dimensionless scaling (simplified)
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def scaling_numbers(airflow_cms: float, length_m: float = 0.1, temp_k: float = 1100.0) -> dict:
+        """Reynolds and Damkohler numbers for a lab-to-cabin scaling sanity check.
+
+        Simplified: air viscosity follows a T^1.7 power law and chemistry is a single
+        Arrhenius time (tau = 0.05 * exp(3000 / T) s). Use for relative comparison only.
         """
-        Laboratuvar verisini büyük uzay aracı kabinlerine ölçeklendirmek için
-        Reynolds (Re) ve Damköhler (Da) sayılarını hesaplar.
-        """
-        v_ms = airflow_cms / 100.0  # cm/s -> m/s
-        kinematic_viscosity = 1.5e-5 * ((temp_k / 300.0) ** 1.7) # Sıcaklığa bağlı hava viskozitesi (m²/s)
-        
-        # Reynolds Sayısı (Atalet kuvvetleri / Viskoz kuvvetler)
-        reynolds = (v_ms * characteristic_length_m) / kinematic_viscosity if v_ms > 0 else 0.0
-        
-        # Damköhler Sayısı (Akış kalış süresi / Kimyasal reaksiyon süresi)
-        tau_flow = characteristic_length_m / max(v_ms, 0.001)
-        tau_chem = 0.05 * np.exp(3000 / max(temp_k, 300)) # Basitleştirilmiş Arrhenius reaksiyon süresi
-        damkohler = tau_flow / tau_chem
-        
-        regime = "Laminer (Düzenli Akış)" if reynolds < 2300 else "Türbülanslı (Hızlı Karışım)"
-        flame_stability = "Kararlı Yanma (Da > 1)" if damkohler > 1 else "Sönmeye Yakın / Üflenme (Da < 1)"
-        
+        v = max(airflow_cms, 0.0) / 100.0
+        length_m = max(length_m, 1e-3)
+        temp_k = max(temp_k, 300.0)
+        nu = 1.5e-5 * (temp_k / 300.0) ** 1.7
+        re = v * length_m / nu
+        tau_flow = length_m / max(v, 1e-3)
+        tau_chem = 0.05 * np.exp(3000.0 / temp_k)
+        da = tau_flow / tau_chem
         return {
-            "Reynolds_Sayisi": round(reynolds, 1),
-            "Akis_Rejimi": regime,
-            "Damkohler_Sayisi": round(damkohler, 2),
-            "Fiziksel_Olcek_Yorumu": flame_stability
+            "reynolds": float(round(re, 1)),
+            "damkohler": float(round(da, 2)),
+            "regime": "Laminar" if re < 2300 else "Turbulent",
+            "stability": "Stable flame (Da > 1)" if da > 1 else "Near blow-off (Da < 1)",
         }
 
-    # ---------------------------------------------------------
-    # YÖNTEM 3: Gizli "Soğuk Alev" (Cool Flame) Dedektörü
-    # ---------------------------------------------------------
-    def detect_cool_flame_anomalies(self):
-        """Görünür alev sönmüş görünse bile kimyasal yanmanın sürdüğü deneyleri yakalar."""
-        anomalies = []
-        for _, row in self.df.iterrows():
-            # Kriter: Deney 'Söndü' işaretli + Sıcaklık 500-850 K arası + Damlacık küçülmeye devam ediyor
-            if (row.get("Sonme_Durumu") == "Söndü" and 
-                500 <= row.get("Maks_Sicaklik_K", 0) <= 850 and 
-                row.get("Damlacik_Capi_Degisimi", 0) < -0.1):
-                
-                anomalies.append({
-                    "Numune_ID": row["Numune_ID"],
-                    "Yakit": row["Yakit_Turu"],
-                    "Uyari": "⚠️ GİZLİ SOĞUK ALEV (COOL FLAME) TESPİT EDİLDİ!",
-                    "Aciklama": f"Görünür alev sönmesine rağmen {row['Maks_Sicaklik_K']} K sıcaklıkta yakıt buharlaşması sürüyor. Zehirli CO ve formaldehit birikimi riski!"
-                })
-        return anomalies
+    # ------------------------------------------------------------------ #
+    # 3. Cool-flame detector
+    # ------------------------------------------------------------------ #
+    def cool_flames(self) -> pd.DataFrame:
+        mask = cool_flame_mask(self.df)
+        return self.df[mask][["Experiment_ID", "Fuel", "Max_Temp_K", "Droplet_Delta", "Notes"]]
 
-    # ---------------------------------------------------------
-    # YÖNTEM 4: RAG & "What-If" Acil Durum Simülatörü
-    # ---------------------------------------------------------
-    def _build_rag_index(self):
-        """Deney verilerini metin belgelerine dönüştürüp vektör indeksini kurar."""
-        self.docs = []
-        for _, r in self.df.iterrows():
-            text = (f"Deney: {r['Deney_Kaynagi']}, Malzeme: {r['Yakit_Turu']}, "
-                    f"Oksijen: %{r['Oksijen_Yuzdesi']}, Akış: {r['Hava_Akis_Hizi_cms']} cm/s, "
-                    f"Sonuç: {r['Sonme_Durumu']}. Detay: {r.get('Notlar', '')}")
-            self.docs.append(text)
-        
-        self.vectorizer = TfidfVectorizer()
-        self.doc_vectors = self.vectorizer.fit_transform(self.docs)
+    # ------------------------------------------------------------------ #
+    # 4. Evidence retrieval ("what-if" assistant)
+    # ------------------------------------------------------------------ #
+    def _build_index(self):
+        self.docs = [
+            f"[{r.Experiment_ID} | {r.Source}] {r.Fuel} ({r.Fuel_Phase}, "
+            f"{'' if pd.isna(r.Thickness_mm) else f'{r.Thickness_mm:g} mm, '}{r.Flow_Direction} flow). "
+            f"Conditions: {r.O2_pct:g}% O2, {r.Pressure_kPa:g} kPa, {r.Airflow_cms:g} cm/s. "
+            f"Outcome: {r.Outcome}. {r.Notes}"
+            if not (pd.isna(r.O2_pct) or pd.isna(r.Pressure_kPa) or pd.isna(r.Airflow_cms)) else
+            f"[{r.Experiment_ID} | {r.Source}] {r.Fuel} ({r.Fuel_Phase}). Outcome: {r.Outcome}. {r.Notes}"
+            for r in self.df.itertuples()
+        ]
+        self.vectorizer = self.doc_vectors = None
+        if self.docs:
+            self.vectorizer = TfidfVectorizer(stop_words="english")
+            self.doc_vectors = self.vectorizer.fit_transform(self.docs)
 
-    def what_if_emergency_assistant(self, user_question):
-        """Mürettebat veya tasarımcı sorularını en ilgili NASA deney kanıtlarıyla yanıtlar."""
-        q_vec = self.vectorizer.transform([user_question])
-        similarities = cosine_similarity(q_vec, self.doc_vectors).flatten()
-        top_idx = similarities.argmax()
-        
-        best_evidence = self.docs[top_idx]
-        confidence = similarities[top_idx] * 100
-        
-        return {
-            "Soru": user_question,
-            "En_Guclu_NASA_Kaniti": best_evidence,
-            "Eslesme_Guveni": f"%{confidence:.1f}",
-            "Aksiyon_Onerisi": "Kanıt incelendiğinde: Katı plastiklerde fanı kapatmak közlenmeyi artırabilir; ince kumaşlarda ise hava akışını kesmek alevi boğar. Otomatik halon/CO2 bastırma önerilir."
-        }
+    def ask(self, question: str, k: int = 3) -> dict:
+        """Return the closest experiments and a summary built only from them."""
+        empty = {"question": question, "evidence": [], "confidence": 0.0, "answer": None}
+        if not self.docs or not question.strip():
+            return empty
+        sims = cosine_similarity(self.vectorizer.transform([question]), self.doc_vectors).ravel()
+        order = [i for i in sims.argsort()[::-1][:k] if sims[i] >= MIN_EVIDENCE_SCORE]
+        if not order:
+            return empty
+        rows = self.df.iloc[order]
+        evidence = [{"text": self.docs[i], "score": float(sims[i] * 100), "index": int(i)} for i in order]
+        return {"question": question, "evidence": evidence,
+                "confidence": float(sims[order[0]] * 100), "answer": self._summarise(rows)}
 
-# --- SİSTEMİ TEST ETME ---
+    @staticmethod
+    def _summarise(rows: pd.DataFrame) -> str:
+        sustained = rows[rows["Outcome"] == SUSTAINED]
+        out = rows[rows["Outcome"] == EXTINGUISHED]
+        n = len(rows)
+        parts = [f"Among the {n} closest experiment{'s' if n != 1 else ''}, {len(sustained)} sustained "
+                 f"burning and {len(out)} self-extinguished."]
+        if len(sustained) and sustained["Airflow_cms"].notna().any():
+            lo = sustained.loc[sustained["Airflow_cms"].idxmin()]
+            parts.append(f"The lowest airflow that still sustained a flame was {lo.Airflow_cms:g} cm/s ({lo.Fuel}).")
+        if len(out) and out["Airflow_cms"].notna().any():
+            hi = out.loc[out["Airflow_cms"].idxmax()]
+            parts.append(f"The highest airflow at which a flame went out was {hi.Airflow_cms:g} cm/s ({hi.Fuel}).")
+        cool = rows[cool_flame_mask(rows)]
+        if len(cool):
+            parts.append("Hidden cool-flame burning was recorded for " + ", ".join(cool["Fuel"]) +
+                         ": the visible flame ended while the fuel kept reacting.")
+        return " ".join(parts)
+
+
 if __name__ == "__main__":
-    engine = SIPoweredInsightsEngine()
-    
-    print("=== 1. YENİ UZAY GÖREVİ TAHMİNİ (MARS HABİTATI) ===")
-    print(engine.predict_new_mission_risk("Mars Yüzey Habitatı", o2_pct=26.0, pressure_kpa=70.0, airflow_cms=4.0))
-    
-    print("\n=== 2. BOYUTSUZ FİZİK ÖLÇEKLENDİRME (REYNOLDS & DAMKÖHLER) ===")
-    print(engine.compute_dimensionless_scaling(airflow_cms=20.0, characteristic_length_m=0.5, temp_k=1320))
-    
-    print("\n=== 3. SOĞUK ALEV (COOL FLAME) ANOMALİ TARAMASI ===")
-    print(engine.detect_cool_flame_anomalies())
-    
-    print("\n=== 4. ACİL DURUM WHAT-IF ASİSTANI ===")
-    print(engine.what_if_emergency_assistant("Kabin yangınında havalandırma fanını kapatırsak PMMA plastik söner mi?"))
+    path = "master_combustion_dataset.csv"
+    if os.path.exists(path):
+        data, _ = harmonize_frame(pd.read_csv(path), source=path)
+    else:
+        print("No master dataset found - using illustrative sample rows.\n")
+        data = sample_dataset()
+    engine = InsightsEngine(data)
+    print("1. Mars habitat estimate:", engine.predict(26.0, 70.0, 4.0))
+    print("2. Scaling:", engine.scaling_numbers(20.0, 0.5, 1320))
+    print("3. Cool flames:\n", engine.cool_flames())
+    print("4. What-if:", engine.ask("If we turn off the ventilation fan, does PMMA plastic go out?"))
